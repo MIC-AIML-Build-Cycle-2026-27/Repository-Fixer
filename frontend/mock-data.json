@@ -1,5 +1,5 @@
 {
-    "repo": "MIC-AIML-Build-Cycle-2026-27/Repository-Fixer",
+    "repo": "Repository-Fixer",
     "issue": {
         "id": 12,
         "title": "Login fails when email has uppercase letters",
@@ -16,8 +16,8 @@
         "patched": "if user.email.lower() == email.lower():"
     },
     "test_result": {
-        "status": "passed",
+        "status": "failed",
         "tests_run": 14,
-        "tests_failed": 0
+        "tests_failed": 2
     }
 }

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Repository Fixer - prototype</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a1a2f;
+      --card: #0f2238;
+      --line: #243a55;
+      --ink: #e8ecf2;
+      --muted: #b0b7c0;
+      --lav: #dcd0ff;
+      --glow: rgba(220, 208, 255, 0.35);
+      --old-bg: #2b2438;
+      --old-ink: #f0b8c8;
+      --new-bg: #1c2b4a;
+      --new-ink: #dcd0ff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: Inter, "Segoe UI", system-ui, sans-serif;
+      font-weight: 300;
+      line-height: 1.6;
+    }
+
+    main {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 40px 20px 72px;
+    }
+
+    h1 {
+      font-size: 2.2rem;
+      font-weight: 300;
+      margin: 0 0 6px;
+      letter-spacing: -0.01em;
+    }
+
+    .repo {
+      color: var(--muted);
+      margin: 0 0 32px;
+      font-size: .9rem;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+    }
+
+    h2 {
+      font-size: .95rem;
+      font-weight: 400;
+      color: var(--muted);
+      margin: 0 0 10px;
+    }
+
+    p {
+      margin: 0 0 6px;
+      max-width: 70ch;
+    }
+
+    .big {
+      font-size: 1.25rem;
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    .code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: .9rem;
+      font-weight: 400;
+    }
+
+    .diff {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .side {
+      padding: 14px 16px;
+      border-radius: 14px;
+      overflow-x: auto;
+    }
+
+    .side h3 {
+      font-size: .85rem;
+      font-weight: 400;
+      margin: 0 0 8px;
+      opacity: .8;
+    }
+
+    .old {
+      background: var(--old-bg);
+      color: var(--old-ink);
+    }
+
+    .new {
+      background: var(--new-bg);
+      color: var(--new-ink);
+      box-shadow: 0 0 18px rgba(220, 208, 255, 0.12);
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 8px 22px;
+      border-radius: 999px;
+      font-size: 1.05rem;
+      font-weight: 400;
+    }
+
+    .passed {
+      background: var(--lav);
+      color: var(--bg);
+      box-shadow: 0 0 22px var(--glow);
+    }
+
+    .failed {
+      background: transparent;
+      color: var(--old-ink);
+      border: 1px solid var(--old-ink);
+      box-shadow: 0 0 18px rgba(240, 184, 200, 0.25);
+    }
+
+    @media (max-width: 600px) {
+      .diff {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h1>Repository Fixer</h1>
+    <p class="repo" id="repo"></p>
+
+    <div class="card">
+      <h2>Issue</h2>
+      <p class="big" id="issue-title"></p>
+      <p class="meta" id="issue-meta"></p>
+    </div>
+
+    <div class="card">
+      <h2>Diagnosis</h2>
+      <p class="big" id="diagnosis"></p>
+      <p class="meta" id="model"></p>
+    </div>
+
+    <div class="card">
+      <h2>Proposed fix</h2>
+      <p class="meta code" id="file"></p>
+      <div class="diff">
+        <div class="side old">
+          <h3>Before</h3>
+          <div class="code" id="old"></div>
+        </div>
+        <div class="side new">
+          <h3>After</h3>
+          <div class="code" id="new"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Test result</h2>
+      <p><span class="pill" id="status"></span></p>
+      <p class="meta" id="tests"></p>
+    </div>
+  </main>
+
+  <script>
+    // Paste the contents of mock-data.json here. Later, replace this with a fetch() to the pipeline API.
+    const data = {
+      "repo": "Repository-Fixer",
+      "issue": {"id": 12, "title": "Login fails when email has uppercase letters", "severity": "medium"},
+      "triage": {"model": "groq-first-pass", "escalated": false, "summary": "Email comparison is case-sensitive in auth.py"},
+      "proposed_fix": {"file": "auth.py", "original": "if user.email == email:", "patched": "if user.email.lower() == email.lower():"},
+      "test_result": {"status": "failed", "tests_run": 14, "tests_failed": 1}
+    };
+
+    const set = (id, text) => {document.getElementById(id).textContent = text;};
+
+    set("repo", data.repo);
+    set("issue-title", data.issue.title);
+    set("issue-meta", "Issue #" + data.issue.id + ", severity: " + data.issue.severity);
+    set("diagnosis", data.triage.summary);
+    set("model", "Checked by " + data.triage.model + (data.triage.escalated ? ", escalated for deeper review" : ", not escalated"));
+    set("file", data.proposed_fix.file);
+    set("old", "- " + data.proposed_fix.original);
+    set("new", "+ " + data.proposed_fix.patched);
+
+    const t = data.test_result;
+    const passed = t.status === "passed";
+    const statusEl = document.getElementById("status");
+    statusEl.textContent = passed ? "Passed" : "Failed";
+    statusEl.className = "pill " + (passed ? "passed" : "failed");
+    set("tests", (t.tests_run - t.tests_failed) + " of " + t.tests_run + " tests passed");
+  </script>
+</body>
+
+</html>
