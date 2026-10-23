@@ -1,0 +1,23 @@
+{
+    "repo": "MIC-AIML-Build-Cycle-2026-27/Repository-Fixer",
+    "issue": {
+        "id": 12,
+        "title": "Login fails when email has uppercase letters",
+        "severity": "medium"
+    },
+    "triage": {
+        "model": "groq-first-pass",
+        "escalated": false,
+        "summary": "Email comparison is case-sensitive in auth.py"
+    },
+    "proposed_fix": {
+        "file": "auth.py",
+        "original": "if user.email == email:",
+        "patched": "if user.email.lower() == email.lower():"
+    },
+    "test_result": {
+        "status": "passed",
+        "tests_run": 14,
+        "tests_failed": 0
+    }
+}
