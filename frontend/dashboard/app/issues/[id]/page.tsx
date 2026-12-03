@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getIssue, getIssues } from "../../../lib/api";
+import DiffViewer from "../../../components/DiffViewer";
 
 const card = "mb-4 rounded-[20px] border border-[#243a55] bg-[#0f2238] p-6";
 const label = "mb-2 text-sm font-normal text-[#b0b7c0]";
@@ -57,20 +58,11 @@ export default async function IssuePage({
           <p className="font-mono text-sm text-[#b0b7c0]">
             {issue.proposed_fix.file}
           </p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div className="overflow-x-auto rounded-[14px] bg-[#2b2438] p-4 text-[#f0b8c8]">
-              <h3 className="mb-2 text-sm opacity-80">Before</h3>
-              <code className="font-mono text-sm">
-                - {issue.proposed_fix.original}
-              </code>
-            </div>
-            <div className="overflow-x-auto rounded-[14px] bg-[#1c2b4a] p-4 text-[#dcd0ff] shadow-[0_0_18px_rgba(220,208,255,0.12)]">
-              <h3 className="mb-2 text-sm opacity-80">After</h3>
-              <code className="font-mono text-sm">
-                + {issue.proposed_fix.patched}
-              </code>
-            </div>
-          </div>
+          <DiffViewer
+            filename={issue.proposed_fix.file}
+            original={issue.proposed_fix.original}
+            patched={issue.proposed_fix.patched}
+          />
         </section>
 
         <section className={card}>
