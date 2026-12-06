@@ -39,6 +39,7 @@ from src.jobs import dequeue_run
 from src.sandbox.runner import new_failures, pytest_ran, run_tests_in_docker, summary_line
 from src.schemas import FixProposal, FixRequest, IssueInfo, RunStatus, TestResult
 from src.worker.llm import LLMClient, get_llm_client
+from src.worker.recovery import recover_runs
 
 log = logging.getLogger(__name__)
 
@@ -242,16 +243,26 @@ def run_once(
     return True
 
 
+def _recover_after_restart() -> None:
+    """Fail runs a crash left half-done and re-queue runs that lost their queue entry."""
+    db = get_session()
+    try:
+        failed, requeued = recover_runs(db)
+        if failed or requeued:
+            log.warning("Startup recovery: %s run(s) marked failed, %s re-queued", failed, requeued)
+    except Exception:
+        log.exception("Startup recovery failed, continuing anyway")
+        db.rollback()
+    finally:
+        db.close()
+
+
 def run_forever(llm: LLMClient | None = None, github: GitHubClient | None = None) -> None:
     llm = llm or get_llm_client()
     github = github or get_github_client()
     if github is None:
         log.warning("GITHUB_TOKEN is not set: placeholder issues, and no PRs can be opened.")
-    # TODO: before the loop, mark runs left in analyzing/fixing/testing as failed. A crash
-    #       or Ctrl+C mid-run leaves them there (the job is already off the queue), and
-    #       process_run only picks up 'queued' runs, so they would never finish.
-    #       Also re-queue runs still 'queued' with no queue entry: run_once loses the job
-    #       if opening a DB session fails right after it was popped.
+    _recover_after_restart()
     log.info("Worker started, waiting for runs. Press Ctrl+C to stop.")
     while True:
         try:

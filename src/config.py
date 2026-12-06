@@ -17,7 +17,18 @@ class Settings(BaseSettings):
     github_token: str = ""
     github_webhook_secret: str = ""
 
+    # A run starts when THIS label is added to an issue. Leave it empty to start runs when an
+    # issue is opened instead. Either way, one issue starts at most one run at a time.
+    trigger_label: str = "repo-fixer"
+
+    # Browser origins allowed to call the API (the frontend), separated by commas.
+    cors_origins: str = "http://localhost:3000,http://localhost:5173"
+
     llm_api_key: str = ""
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
 
 @lru_cache

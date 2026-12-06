@@ -11,6 +11,7 @@ from src.db.models import Base
 from src.db.session import get_db
 
 WEBHOOK_SECRET = "test-secret"
+TRIGGER_LABEL = "repo-fixer"
 
 
 @pytest.fixture
@@ -36,7 +37,7 @@ def enqueued(monkeypatch):
 @pytest.fixture
 def client(db_session, enqueued):
     app.dependency_overrides[get_settings] = lambda: Settings(
-        github_webhook_secret=WEBHOOK_SECRET
+        github_webhook_secret=WEBHOOK_SECRET, trigger_label=TRIGGER_LABEL
     )
     app.dependency_overrides[get_db] = lambda: db_session
     yield TestClient(app)
