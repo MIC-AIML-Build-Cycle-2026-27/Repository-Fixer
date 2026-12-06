@@ -78,7 +78,7 @@ All settings are listed in [`.env.example`](../.env.example).
 |---|---|
 | 0 Contracts and layout | Done in code: schemas, entry function, stub, fixtures. **Needs sign-off from the backend and frontend leads.** |
 | 1 Static layer | Done. On the 22 hand-built snippets, the static pass finds every expected issue on the exact line, with 0 findings on the 7 clean files (`test_phase1_exit_criteria_all_samples_caught`). |
-| 2 Triage | Done in code and tested with a fake model and a fake HTTP server. **Not yet measured on a real local model.** The speed target still needs benchmarking on the team's hardware. |
+| 2 Triage | Done and measured on a real local model (`qwen2.5-coder:3b` via Ollama, Apple M5, 24 GB): 100% valid JSON, ~4 s per PR for triage, ~9 s with deep review (see below). Recall from the model alone is low, so `7b` is still to be compared. |
 | 3 Pipeline and escalation | Done: router, deep review, dedupe, line validation, summary, time and token budgets, try/except fallback. |
 | 4 RAG | Not built (optional, needs the lead's approval). |
 | 5 Integration hardening | LLM side done: typed errors, concurrency caps, file skipping, risk-ordered caps, fixtures. Idempotency and the queue are on the backend. **A joint integration test is still needed.** |
@@ -93,6 +93,23 @@ Current static-only numbers on the snippet set (optimistic, since the local rule
 |---|---|---|---|---|
 | local `rules/` only | 1.0 | 1.0 | 0 | 1.0 |
 | + registry packs | 0.958 | 1.0 | 0 | 1.0 |
+
+Real-model numbers on the same 29 snippets (`evals/run_eval.py --offline --models qwen2.5-coder:3b`, Apple M5 / 24 GB, local rules only):
+
+| mode | precision | recall | FP per clean PR | line accuracy | JSON validity | latency p50 / max | tokens per PR |
+|---|---|---|---|---|---|---|---|
+| static | 1.0 | 1.0 | 0 | 1.0 | - | 0.8 s / 0.9 s | 0 |
+| static + triage (3b) | 0.958 | 1.0 | 0 | 1.0 | 1.0 | 4.4 s / 6.0 s | 877 |
+| static + triage + deep (3b) | 1.0 | 1.0 | 0 | 0.957 | 1.0 | 8.8 s / 11.0 s | 1756 |
+
+How much the model finds on its own (Semgrep disabled, secrets regex still on):
+
+| mode | precision | recall | line accuracy |
+|---|---|---|---|
+| triage only (3b) | 1.0 | 0.217 | 1.0 |
+| triage + deep (3b) | 0.917 | 0.478 | 0.818 |
+
+Takeaways: the pipeline is fast and the 3b model always returns valid JSON. On this set Semgrep does almost all of the detection: the 3b model alone misses over half the issues, and the deep pass roughly doubles its recall. The model is useful for confirming candidates and writing explanations, but it should not be relied on alone. Next: the same run with `qwen2.5-coder:7b`, and a real dataset, since these snippets favour Semgrep.
 
 ## Open questions for the team
 
