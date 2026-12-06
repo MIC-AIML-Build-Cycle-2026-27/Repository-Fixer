@@ -72,14 +72,18 @@ Not built yet: the real LLM client (`FakeLLMClient` stands in). The LLM team own
 - [x] End-to-end worker tests against a local bare repo (no GitHub, no Docker)
 - [x] Checked with real Docker: the whole loop on a small demo repo (bad patch rejected, retry, push, PR), and the sandbox on the Click repository
 
+**Done (Phase B: hardening)**
+
+- [x] A run starts only when the label `repo-fixer` is added to an issue (`TRIGGER_LABEL`; empty = start on `opened` instead). An issue that already has an active run never starts a second one
+- [x] Worker start-up recovery (`src/worker/recovery.py`): runs left in `analyzing`/`fixing`/`testing` by a crash are marked `failed`, and runs still `queued` are re-queued. Assumes one worker
+- [x] CORS for the frontend (`CORS_ORIGINS`, GET only), `limit` on `GET /runs` must be 1 to 200, `/health/deps` returns 503 when a dependency is down and no longer shows error details
+- [x] Tests for the webhook's bad-input paths (invalid JSON, missing repository)
+
 **Not done yet**
 
 Backend:
 
-- [ ] Recover runs left stuck in progress when the worker crashes or is stopped
-- [ ] Prevent duplicate runs for the same issue (trigger on one label only)
 - [ ] Failure reason, branch and `updated_at` on `Run` (contract change: tell the frontend team)
-- [ ] CORS for the frontend, `limit` validation on `GET /runs`, 503 from `/health/deps` when a dependency is down
 - [ ] Worker service and table creation in `docker-compose.yml`
 
 Sandbox:
@@ -186,6 +190,8 @@ Copy `.env.example` to `.env`. **Never commit `.env`** (it is git-ignored).
 | `GITHUB_TOKEN` | Personal access token, used for cloning and the GitHub API |
 | `GITHUB_WEBHOOK_SECRET` | Shared secret used to verify incoming webhooks |
 | `LLM_API_KEY` | LLM provider key, for the LLM team's client (not used yet) |
+| `TRIGGER_LABEL` | Label that starts a run when added to an issue (default `repo-fixer`). Empty = start when an issue is opened |
+| `CORS_ORIGINS` | Frontend origins allowed to call the API, comma separated (default `http://localhost:3000,http://localhost:5173`) |
 
 The two team members can use different tokens. The webhook secret only needs to match between your `.env` and the webhook settings on GitHub.
 
@@ -214,6 +220,7 @@ GitHub cannot reach `localhost`, so use a forwarder:
    - Content type: `application/json`
    - Secret: the same value as `GITHUB_WEBHOOK_SECRET`
    - Events: **Issues**
+   - Also create a label named `repo-fixer` in the repo (Issues -> Labels). Runs start when it is added to an issue
 4. Open an issue in that repo, then check <http://localhost:8000/runs>. A new run with status `queued` should appear.
 
 ### Try the whole loop (issue to draft PR)
@@ -227,7 +234,7 @@ With the fake LLM, the "fix" only adds a line to `README.md`, so the test repo m
    ```powershell
    python -m src.worker.worker
    ```
-5. Open an issue. The worker logs each step. You should get a comment on the issue, then a draft PR from `fix/issue-<n>-run-<id>`, and the run in `/runs` should end as `pr_opened` with its `pr_url`.
+5. Open an issue, then add the label `repo-fixer` to it. That starts the run. The worker logs each step. You should get a comment on the issue, then a draft PR from `fix/issue-<n>-run-<id>`, and the run in `/runs` should end as `pr_opened` with its `pr_url`.
 
 Private repositories on the free GitHub plan can't have draft PRs, so use a public test repo.
 
@@ -293,7 +300,7 @@ Important design decision for the worker: always run the tests **before** applyi
 - Each run tests the code at least twice (baseline, plus once per attempt), and every test run starts a fresh container and reinstalls dependencies. A run can take several times the suite's own duration.
 - The worker can only open PRs on repos the token can push to. Repos you don't own would need a fork-based flow or a GitHub App.
 - The LLM receives the issue text only. The LLM team's client will find the relevant code itself once it can reach the cloned repo.
-- If the worker crashes or is stopped in the middle of a run, that run stays in `analyzing`/`fixing`/`testing` for good (fix planned).
+- If the worker crashes or is stopped in the middle of a run, the next start marks that run `failed` (it is not resumed). This recovery assumes a single worker.
 - Tables are created with `create_all`. Move to Alembic migrations once the schema starts changing often.
 
 ## 12. Troubleshooting
@@ -311,6 +318,9 @@ Important design decision for the worker: always run the tests **before** applyi
 | Run ends `failed` with "GITHUB_TOKEN is not set" | The fix was found, but there is no token to push and open the PR. Set `GITHUB_TOKEN` and restart the worker |
 | Push fails with 403 | The token can't write to that repo. Give it Contents: read and write |
 | PR creation fails with 422 "Draft pull requests are not supported" | The test repo is private on the free plan. Use a public repo |
+| Adding a label does nothing | The label name must match `TRIGGER_LABEL` (default `repo-fixer`), and the webhook must send **Issues** events. Opening an issue alone no longer starts a run |
+| The issue already has a run and nothing new started | One issue has at most one active run. Wait for it to finish (or fail), then add the label again |
+| The frontend gets a CORS error | Add its origin to `CORS_ORIGINS` in `.env` and restart uvicorn |
 | CI fails on `ruff` | Run `ruff check .` locally and fix the reported lines |
 
 ## 13. Useful commands

@@ -6,6 +6,7 @@ import json
 import logging
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.config import Settings, get_settings
@@ -18,7 +19,14 @@ router = APIRouter(tags=["webhook"])
 
 log = logging.getLogger(__name__)
 
-HANDLED_ISSUE_ACTIONS = {"opened", "labeled"}
+# A run in one of these states is still being worked on, so the same issue must not start
+# another one.
+ACTIVE_STATUSES = (
+    RunStatus.QUEUED.value,
+    RunStatus.ANALYZING.value,
+    RunStatus.FIXING.value,
+    RunStatus.TESTING.value,
+)
 
 
 def verify_signature(secret: str, body: bytes, signature_header: str | None) -> bool:
@@ -27,6 +35,21 @@ def verify_signature(secret: str, body: bytes, signature_header: str | None) -> 
         return False
     expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature_header)
+
+
+def should_start_run(settings: Settings, action: str | None, payload: dict) -> bool:
+    """Decide whether this `issues` event should start a run.
+
+    With a trigger label configured, only adding that label starts a run. Without one, only
+    opening an issue does. Never both: GitHub sends `opened` AND `labeled` for an issue that
+    is created with labels, which used to start two runs.
+    """
+    label = settings.trigger_label.strip().lower()
+    if not label:
+        return action == "opened"
+    added = payload.get("label")
+    name = added.get("name") if isinstance(added, dict) else None
+    return action == "labeled" and isinstance(name, str) and name.strip().lower() == label
 
 
 @router.post("/webhook/github", status_code=202)
@@ -51,18 +74,35 @@ async def github_webhook(
             payload = json.loads(body)
         except json.JSONDecodeError as exc:
             raise HTTPException(status_code=400, detail="Invalid JSON") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Invalid issues payload")
+
         action = payload.get("action")
-        if action not in HANDLED_ISSUE_ACTIONS:
+        if not should_start_run(settings, action, payload):
             log.info("Ignoring issues action=%r", action)
             return {"ignored": True, "event": x_github_event}
-        repo = payload.get("repository", {}).get("full_name")
-        num = payload.get("issue", {}).get("number")
-        if not repo or not isinstance(num, int):
+
+        repository = payload.get("repository")
+        issue = payload.get("issue")
+        repo = repository.get("full_name") if isinstance(repository, dict) else None
+        num = issue.get("number") if isinstance(issue, dict) else None
+        if not repo or not isinstance(num, int) or isinstance(num, bool):
             raise HTTPException(status_code=400, detail="Invalid issues payload")
-        run = Run(
-            repo_full_name=repo,
-            issue_number=num,
+
+        active = db.scalar(
+            select(Run)
+            .where(
+                Run.repo_full_name == repo,
+                Run.issue_number == num,
+                Run.status.in_(ACTIVE_STATUSES),
+            )
+            .limit(1)
         )
+        if active is not None:
+            log.info("Issue %s#%s already has active run %s", repo, num, active.id)
+            return {"ignored": True, "reason": "already_active", "run_id": active.id}
+
+        run = Run(repo_full_name=repo, issue_number=num)
         db.add(run)
         db.commit()
         db.refresh(run)
