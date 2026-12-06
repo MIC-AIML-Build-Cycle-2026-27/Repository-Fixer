@@ -86,7 +86,15 @@ Copy `.env.example` to `.env` and fill in your own values if the project needs A
 
 ## Usage
 
-TBD. How to run the project and a minimal example of it working.
+### LLM reviewer (`llm` branch)
+
+The AI code-review engine is a single file, [`code_reviewer.py`](code_reviewer.py). The backend calls `run_review(ReviewRequest) -> ReviewResult`. It runs Semgrep and a secrets scan, builds tree-sitter context, triages with a **local** LLM, deep-reviews risky files, and returns findings validated for GitHub inline comments. See [`docs/llm-reviewer.md`](docs/llm-reviewer.md) for the contract, pipeline, setup and status.
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python code_reviewer.py examples/sample_request.json --no-ai --summary
+pytest
+```
 
 ## Development Workflow
 

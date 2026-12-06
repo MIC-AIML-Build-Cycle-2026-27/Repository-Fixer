@@ -1,0 +1,224 @@
+# Custom Semgrep rules for the AI code reviewer.
+#
+# These run alongside the registry packs (p/security-audit, p/owasp-top-ten) and are
+# the only rules used when the registry is unreachable (offline CI, air-gapped server).
+# `metadata.rf_category` must be a Category value from code_reviewer.py so findings
+# map to the right category without keyword guessing.
+rules:
+  # ---------------------------------------------------------------- SQL injection
+  - id: rf-python-sql-built-with-strings
+    languages: [python]
+    severity: ERROR
+    message: SQL query is built with string formatting or concatenation. Use a parameterised query instead.
+    metadata: {rf_category: sql_injection, cwe: "CWE-89", confidence: HIGH}
+    pattern-either:
+      - pattern: $CUR.execute(f"...", ...)
+      - pattern: $CUR.execute("..." % $X, ...)
+      - pattern: $CUR.execute("..." + $X, ...)
+      - pattern: $CUR.execute("...".format(...), ...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $Q = f"..."
+                  ...
+              - pattern-inside: |
+                  $Q = "..." % $X
+                  ...
+              - pattern-inside: |
+                  $Q = "..." + $X
+                  ...
+              - pattern-inside: |
+                  $Q = "...".format(...)
+                  ...
+          - pattern: $CUR.execute($Q, ...)
+
+  - id: rf-js-sql-built-with-strings
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: SQL query is built with string concatenation or a template literal. Use placeholders (?, $1) instead.
+    metadata: {rf_category: sql_injection, cwe: "CWE-89", confidence: HIGH}
+    pattern-either:
+      - pattern: $DB.query("..." + $X, ...)
+      - pattern: $DB.query(`...${$X}...`, ...)
+      - pattern: $DB.execute("..." + $X, ...)
+      - pattern: $DB.execute(`...${$X}...`, ...)
+
+  # ---------------------------------------------------------------- XSS
+  - id: rf-js-inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Assigning non-constant data to innerHTML/outerHTML or document.write can lead to XSS. Use textContent or sanitise.
+    metadata: {rf_category: xss, cwe: "CWE-79", confidence: MEDIUM, rf_severity: high}
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = $X
+          - pattern: $EL.outerHTML = $X
+          - pattern: document.write($X)
+      - pattern-not: $EL.innerHTML = "..."
+      - pattern-not: $EL.outerHTML = "..."
+      - pattern-not: document.write("...")
+
+  - id: rf-flask-returned-fstring
+    languages: [python]
+    severity: ERROR
+    message: Request data is interpolated into a response body without escaping (reflected XSS). Use a template with autoescaping or markupsafe.escape().
+    metadata: {rf_category: xss, cwe: "CWE-79", confidence: HIGH}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $V = request.$A.get(...)
+                  ...
+              - pattern-inside: |
+                  $V = request.$A[...]
+                  ...
+          - pattern: return f"...{$V}..."
+      - pattern: return f"...{request.$A.get(...)}..."
+
+  - id: rf-python-markup-non-literal
+    languages: [python]
+    severity: WARNING
+    message: Markup() marks its argument as safe HTML. Building it from variables bypasses escaping (XSS).
+    metadata: {rf_category: xss, cwe: "CWE-79", confidence: MEDIUM, rf_severity: high}
+    patterns:
+      - pattern-either:
+          - pattern: markupsafe.Markup($X)
+          - pattern: flask.Markup($X)
+          - pattern: Markup($X)
+      - pattern-not: markupsafe.Markup("...")
+      - pattern-not: Markup("...")
+
+  # ---------------------------------------------------------------- command injection
+  - id: rf-python-shell-command
+    languages: [python]
+    severity: ERROR
+    message: A shell command is built from variables. Pass an argument list without shell=True.
+    metadata: {rf_category: command_injection, cwe: "CWE-78", confidence: HIGH}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: os.system($X)
+              - pattern: os.popen($X, ...)
+          - pattern-not: os.system("...")
+          - pattern-not: os.popen("...", ...)
+      - patterns:
+          - pattern: subprocess.$F($CMD, ..., shell=True, ...)
+          - pattern-not: subprocess.$F("...", ..., shell=True, ...)
+
+  - id: rf-js-child-process-exec
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: child_process.exec runs a shell with a command built from variables. Use execFile/spawn with an argument array.
+    metadata: {rf_category: command_injection, cwe: "CWE-78", confidence: HIGH}
+    pattern-either:
+      - pattern: exec("..." + $X, ...)
+      - pattern: exec(`...${$X}...`, ...)
+      - pattern: execSync("..." + $X, ...)
+      - pattern: execSync(`...${$X}...`, ...)
+      - pattern: $CP.exec("..." + $X, ...)
+      - pattern: $CP.execSync("..." + $X, ...)
+
+  # ---------------------------------------------------------------- path traversal
+  - id: rf-python-path-from-request
+    languages: [python]
+    severity: ERROR
+    message: A file path is built from request data. Resolve it and check it stays inside the allowed directory.
+    metadata: {rf_category: path_traversal, cwe: "CWE-22", confidence: HIGH}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $V = request.$A.get(...)
+                  ...
+              - pattern-inside: |
+                  $V = request.$A[...]
+                  ...
+          - pattern-either:
+              - pattern: open(<... $V ...>, ...)
+              - pattern: send_file(<... $V ...>, ...)
+              - pattern: flask.send_file(<... $V ...>, ...)
+      - pattern: open(<... request.$A ...>, ...)
+      - pattern: send_file(<... request.$A ...>, ...)
+      - pattern: flask.send_file(<... request.$A ...>, ...)
+
+  - id: rf-express-path-from-request
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A file path is built from request parameters. Normalise it and check it stays inside the allowed directory.
+    metadata: {rf_category: path_traversal, cwe: "CWE-22", confidence: HIGH}
+    pattern-either:
+      - pattern: $RES.sendFile(<... $REQ.params ...>, ...)
+      - pattern: $RES.sendFile(<... $REQ.query ...>, ...)
+      - pattern: $RES.sendFile(<... $REQ.body ...>, ...)
+      - pattern: fs.readFile(<... $REQ.params ...>, ...)
+      - pattern: fs.readFile(<... $REQ.query ...>, ...)
+      - pattern: fs.readFileSync(<... $REQ.params ...>, ...)
+      - pattern: fs.readFileSync(<... $REQ.query ...>, ...)
+
+  # ---------------------------------------------------------------- deserialization / eval
+  - id: rf-python-pickle-load
+    languages: [python]
+    severity: ERROR
+    message: pickle can execute arbitrary code while loading. Never unpickle data from an untrusted source; use JSON.
+    metadata: {rf_category: insecure_deserialization, cwe: "CWE-502", confidence: HIGH}
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: cPickle.loads(...)
+
+  - id: rf-python-yaml-unsafe-load
+    languages: [python]
+    severity: ERROR
+    message: yaml.load without a safe Loader can construct arbitrary Python objects. Use yaml.safe_load().
+    metadata: {rf_category: insecure_deserialization, cwe: "CWE-502", confidence: HIGH}
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+      - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+      - pattern-not: yaml.load(..., Loader=SafeLoader, ...)
+
+  - id: rf-eval-non-literal
+    languages: [python]
+    severity: ERROR
+    message: eval/exec on non-constant input allows arbitrary code execution.
+    metadata: {rf_category: code_injection, cwe: "CWE-95", confidence: HIGH}
+    patterns:
+      - pattern-either:
+          - pattern: eval($X, ...)
+          - pattern: exec($X, ...)
+      - pattern-not: eval("...", ...)
+      - pattern-not: exec("...", ...)
+
+  # ---------------------------------------------------------------- crypto / SSRF / TLS
+  - id: rf-python-weak-hash
+    languages: [python]
+    severity: WARNING
+    message: MD5/SHA-1 are broken for security use. For passwords use bcrypt/argon2/scrypt; otherwise use SHA-256.
+    metadata: {rf_category: weak_crypto, cwe: "CWE-327", confidence: MEDIUM}
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+
+  - id: rf-python-ssrf-requests
+    languages: [python]
+    severity: ERROR
+    message: An outbound request URL comes from request data (SSRF). Validate against an allow-list of hosts.
+    metadata: {rf_category: ssrf, cwe: "CWE-918", confidence: HIGH}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $V = request.$A.get(...)
+                  ...
+              - pattern-inside: |
+                  $V = request.$A[...]
+                  ...
+          - pattern: requests.$M(<... $V ...>, ...)
+      - pattern: requests.$M(<... request.$A ...>, ...)
+
+  - id: rf-python-tls-verify-disabled
+    languages: [python]
+    severity: WARNING
+    message: TLS certificate verification is disabled, which allows man-in-the-middle attacks.
+    metadata: {rf_category: insecure_config, cwe: "CWE-295", confidence: HIGH}
+    pattern: requests.$M(..., verify=False, ...)

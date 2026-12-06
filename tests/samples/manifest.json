@@ -1,0 +1,215 @@
+{
+  "vulnerable": [
+    {
+      "file": "sqli_fstring.py",
+      "expected": [
+        {
+          "line": 6,
+          "category": "sql_injection"
+        }
+      ]
+    },
+    {
+      "file": "sqli_percent.py",
+      "expected": [
+        {
+          "line": 3,
+          "category": "sql_injection"
+        }
+      ]
+    },
+    {
+      "file": "sqli_concat.js",
+      "expected": [
+        {
+          "line": 6,
+          "category": "sql_injection"
+        }
+      ]
+    },
+    {
+      "file": "xss_innerhtml.js",
+      "expected": [
+        {
+          "line": 3,
+          "category": "xss"
+        }
+      ]
+    },
+    {
+      "file": "xss_flask_fstring.py",
+      "expected": [
+        {
+          "line": 9,
+          "category": "xss"
+        }
+      ]
+    },
+    {
+      "file": "xss_markup.py",
+      "expected": [
+        {
+          "line": 5,
+          "category": "xss"
+        }
+      ]
+    },
+    {
+      "file": "cmd_os_system.py",
+      "expected": [
+        {
+          "line": 5,
+          "category": "command_injection"
+        }
+      ]
+    },
+    {
+      "file": "cmd_subprocess_shell.py",
+      "expected": [
+        {
+          "line": 5,
+          "category": "command_injection"
+        }
+      ]
+    },
+    {
+      "file": "cmd_child_process.js",
+      "expected": [
+        {
+          "line": 4,
+          "category": "command_injection"
+        }
+      ]
+    },
+    {
+      "file": "path_open.py",
+      "expected": [
+        {
+          "line": 12,
+          "category": "path_traversal"
+        }
+      ]
+    },
+    {
+      "file": "path_send_file.py",
+      "expected": [
+        {
+          "line": 8,
+          "category": "path_traversal"
+        }
+      ]
+    },
+    {
+      "file": "path_express.js",
+      "expected": [
+        {
+          "line": 6,
+          "category": "path_traversal"
+        }
+      ]
+    },
+    {
+      "file": "secret_aws.py",
+      "expected": [
+        {
+          "line": 3,
+          "category": "hardcoded_secret"
+        },
+        {
+          "line": 4,
+          "category": "hardcoded_secret"
+        }
+      ]
+    },
+    {
+      "file": "secret_github.js",
+      "expected": [
+        {
+          "line": 3,
+          "category": "hardcoded_secret"
+        }
+      ]
+    },
+    {
+      "file": "secret_password.py",
+      "expected": [
+        {
+          "line": 3,
+          "category": "hardcoded_secret"
+        }
+      ]
+    },
+    {
+      "file": "secret_flask_key.py",
+      "expected": [
+        {
+          "line": 4,
+          "category": "hardcoded_secret"
+        }
+      ]
+    },
+    {
+      "file": "deser_pickle.py",
+      "expected": [
+        {
+          "line": 10,
+          "category": "insecure_deserialization"
+        }
+      ]
+    },
+    {
+      "file": "deser_yaml.py",
+      "expected": [
+        {
+          "line": 5,
+          "category": "insecure_deserialization"
+        }
+      ]
+    },
+    {
+      "file": "code_eval.py",
+      "expected": [
+        {
+          "line": 9,
+          "category": "code_injection"
+        }
+      ]
+    },
+    {
+      "file": "weak_md5.py",
+      "expected": [
+        {
+          "line": 5,
+          "category": "weak_crypto"
+        }
+      ]
+    },
+    {
+      "file": "ssrf_requests.py",
+      "expected": [
+        {
+          "line": 10,
+          "category": "ssrf"
+        }
+      ]
+    },
+    {
+      "file": "tls_verify_off.py",
+      "expected": [
+        {
+          "line": 5,
+          "category": "insecure_config"
+        }
+      ]
+    }
+  ],
+  "clean": [
+    "clean/sql_params.py",
+    "clean/subprocess_list.py",
+    "clean/safe_path.py",
+    "clean/env_secrets.py",
+    "clean/yaml_safe.py",
+    "clean/text_content.js",
+    "clean/hash_sha256.py"
+  ]
+}

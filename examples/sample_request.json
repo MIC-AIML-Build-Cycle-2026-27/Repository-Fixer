@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "repo_full_name": "acme/shop",
+  "pr_number": 42,
+  "head_sha": "9f1c2ab",
+  "base_sha": "1d0e3f4",
+  "title": "Speed up user lookup",
+  "body": "Small refactor of the user query.",
+  "repo_path": null,
+  "files": [
+    {
+      "path": "app/db.py",
+      "status": "modified",
+      "patch": "@@ -3,5 +3,5 @@ import sqlite3\n \n def get_user(conn: sqlite3.Connection, username: str):\n     cur = conn.cursor()\n-    cur.execute(\"SELECT * FROM users WHERE name = ?\", (username,))\n+    cur.execute(f\"SELECT * FROM users WHERE name = '{username}'\")\n     return cur.fetchone()",
+      "content": "import sqlite3\n\n\ndef get_user(conn: sqlite3.Connection, username: str):\n    cur = conn.cursor()\n    cur.execute(f\"SELECT * FROM users WHERE name = '{username}'\")\n    return cur.fetchone()\n",
+      "previous_path": null
+    },
+    {
+      "path": "app/net.py",
+      "status": "added",
+      "patch": "@@ -0,0 +1,5 @@\n+import os\n+\n+\n+def ping(host):\n+    return os.system(\"ping -c 1 \" + host)",
+      "content": "import os\n\n\ndef ping(host):\n    return os.system(\"ping -c 1 \" + host)\n",
+      "previous_path": null
+    }
+  ]
+}
