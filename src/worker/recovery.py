@@ -39,6 +39,7 @@ def recover_runs(
     for run in stuck:
         log.warning("Run %s was left in '%s'. Marking it failed.", run.id, run.status)
         run.status = RunStatus.FAILED.value
+        run.error = "The worker stopped before this run finished."
     db.commit()
 
     waiting = list(

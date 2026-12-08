@@ -16,6 +16,8 @@ def test_interrupted_runs_are_marked_failed(db_session):
 
     assert (failed, requeued) == (3, 0)
     assert [db_session.get(Run, r.id).status for r in stuck] == ["failed"] * 3
+    for run in stuck:
+        assert db_session.get(Run, run.id).error == "The worker stopped before this run finished."
 
 
 def test_queued_runs_are_requeued_in_order(db_session):
