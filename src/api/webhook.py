@@ -112,6 +112,7 @@ async def github_webhook(
         except Exception as exc:
             log.exception("Failed to queue run %s", run.id)
             run.status = RunStatus.FAILED.value
+            run.error = "Could not queue the run."
             try:
                 db.commit()
             except Exception:

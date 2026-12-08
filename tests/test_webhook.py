@@ -188,4 +188,6 @@ def test_queue_failure_marks_run_failed(client, db_session, monkeypatch):
     response = _post(client, "issues", _issue_event("labeled", TRIGGER_LABEL))
 
     assert response.status_code == 503
-    assert db_session.get(Run, 1).status == "failed"
+    run = db_session.get(Run, 1)
+    assert run.status == "failed"
+    assert run.error == "Could not queue the run."

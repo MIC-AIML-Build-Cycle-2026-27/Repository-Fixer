@@ -78,12 +78,13 @@ Not built yet: the real LLM client (`FakeLLMClient` stands in). The LLM team own
 - [x] Worker start-up recovery (`src/worker/recovery.py`): runs left in `analyzing`/`fixing`/`testing` by a crash are marked `failed`, and runs still `queued` are re-queued. Assumes one worker
 - [x] CORS for the frontend (`CORS_ORIGINS`, GET only), `limit` on `GET /runs` must be 1 to 200, `/health/deps` returns 503 when a dependency is down and no longer shows error details
 - [x] Tests for the webhook's bad-input paths (invalid JSON, missing repository)
+- [x] `Run` now stores `error` (a short, safe reason for a failure), `branch` and `updated_at`, and they appear in `GET /runs` and `GET /runs/{id}`. The frontend team must be told: three new fields on `RunSummary`
+- [x] Alembic migrations (`src/db/migrations/`). `python -m src.db.init_db` creates a new database or upgrades an old one in place, keeping its data. A test fails if the models and the migrations disagree
 
 **Not done yet**
 
 Backend:
 
-- [ ] Failure reason, branch and `updated_at` on `Run` (contract change: tell the frontend team)
 - [ ] Worker service and table creation in `docker-compose.yml`
 
 Sandbox:
@@ -151,7 +152,7 @@ copy .env.example .env
 # 4. Start PostgreSQL and Valkey
 docker compose up -d db valkey
 
-# 5. Create the database tables
+# 5. Create the database tables (also upgrades an older database, keeping its data)
 python -m src.db.init_db
 
 # 6. Build the sandbox image (once)
@@ -301,7 +302,7 @@ Important design decision for the worker: always run the tests **before** applyi
 - The worker can only open PRs on repos the token can push to. Repos you don't own would need a fork-based flow or a GitHub App.
 - The LLM receives the issue text only. The LLM team's client will find the relevant code itself once it can reach the cloned repo.
 - If the worker crashes or is stopped in the middle of a run, the next start marks that run `failed` (it is not resumed). This recovery assumes a single worker.
-- Tables are created with `create_all`. Move to Alembic migrations once the schema starts changing often.
+- Changing a table: edit `src/db/models.py`, run `alembic revision --autogenerate -m "describe the change"`, check the new file in `src/db/migrations/versions/`, then run `python -m src.db.init_db`. Run `pytest` too: `test_migrations.py` fails if the models and the migrations disagree.
 
 ## 12. Troubleshooting
 
@@ -321,6 +322,7 @@ Important design decision for the worker: always run the tests **before** applyi
 | Adding a label does nothing | The label name must match `TRIGGER_LABEL` (default `repo-fixer`), and the webhook must send **Issues** events. Opening an issue alone no longer starts a run |
 | The issue already has a run and nothing new started | One issue has at most one active run. Wait for it to finish (or fail), then add the label again |
 | The frontend gets a CORS error | Add its origin to `CORS_ORIGINS` in `.env` and restart uvicorn |
+| `no such column` or `column ... does not exist` (for example `runs.error`) | The database is older than the code. Run `python -m src.db.init_db`. It upgrades the tables without deleting data |
 | CI fails on `ruff` | Run `ruff check .` locally and fix the reported lines |
 
 ## 13. Useful commands

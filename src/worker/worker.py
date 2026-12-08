@@ -79,10 +79,19 @@ def build_fix_request(run: Run, github: GitHubClient | None = None) -> FixReques
     return FixRequest(issue=issue, snippets=[])
 
 
-def _mark_failed(db: Session, run: Run) -> None:
+MAX_ERROR_CHARS = 500  # the size of the `error` column
+
+
+def _short(text: str) -> str:
+    return text if len(text) <= MAX_ERROR_CHARS else text[: MAX_ERROR_CHARS - 3] + "..."
+
+
+def _mark_failed(db: Session, run: Run, reason: str | None = None) -> None:
+    """Mark the run failed and store a short reason (shown on the dashboard)."""
     try:
         db.rollback()
         run.status = RunStatus.FAILED.value
+        run.error = _short(reason) if reason else None
         db.commit()
     except Exception:
         log.exception("Could not mark run %s as failed", run.id)
@@ -199,6 +208,8 @@ def process_run(
             # The run id keeps branch names unique when the same issue is tried again.
             branch = f"fix/issue-{run.issue_number}-run-{run.id}"
             checkout_branch(repo, branch)
+            run.branch = branch
+            db.commit()
 
             baseline = run_tests_in_docker(repo)
             log.info("Run %s baseline: %s", run.id, summary_line(baseline.output))
@@ -216,12 +227,13 @@ def process_run(
         _comment(github, run, f"Opened a draft pull request with a proposed fix: {run.pr_url}")
     except FixFailed as exc:
         log.warning("Run %s failed: %s", run_id, exc)
-        _mark_failed(db, run)
+        _mark_failed(db, run, str(exc))
         _comment(github, run, f"Repository Fixer could not fix this issue: {exc}")
-    except Exception:
+    except Exception as exc:
         # Details stay in the log: exception text can include internal hosts or paths.
+        # Only the exception's type goes into the run's error.
         log.exception("Run %s failed", run_id)
-        _mark_failed(db, run)
+        _mark_failed(db, run, f"Internal error ({type(exc).__name__}). See the worker log.")
         _comment(github, run, f"Repository Fixer stopped on an internal error (run #{run.id}).")
 
 

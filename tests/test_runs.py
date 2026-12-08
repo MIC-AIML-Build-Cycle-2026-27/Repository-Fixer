@@ -46,3 +46,33 @@ def test_list_runs_rejects_a_bad_limit(client):
     assert client.get("/runs?limit=-5").status_code == 422
     assert client.get("/runs?limit=201").status_code == 422
     assert client.get("/runs?limit=abc").status_code == 422
+
+
+def test_run_details_are_in_the_response(client, db_session):
+    db_session.add(
+        Run(
+            repo_full_name="org/repo",
+            issue_number=3,
+            status="failed",
+            error="No patch passed the tests in 3 attempts.",
+            branch="fix/issue-3-run-1",
+        )
+    )
+    db_session.commit()
+
+    body = client.get("/runs/1").json()
+
+    assert body["error"] == "No patch passed the tests in 3 attempts."
+    assert body["branch"] == "fix/issue-3-run-1"
+    assert body["updated_at"]  # always present
+    assert body["created_at"]
+
+
+def test_a_run_without_problems_has_no_error_or_branch_yet(client, db_session):
+    db_session.add(Run(repo_full_name="org/repo", issue_number=4))
+    db_session.commit()
+
+    body = client.get("/runs/1").json()
+
+    assert body["error"] is None
+    assert body["branch"] is None

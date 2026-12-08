@@ -75,4 +75,7 @@ class RunSummary(BaseModel):
     status: RunStatus
     attempts: int = 0
     pr_url: str | None = None
+    error: str | None = None  # why the run failed (short, safe to show)
+    branch: str | None = None  # the branch holding the fix
     created_at: datetime
+    updated_at: datetime
