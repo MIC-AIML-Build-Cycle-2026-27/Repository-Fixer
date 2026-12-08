@@ -30,7 +30,8 @@ def get_llm_client() -> LLMClient:
 |---|---|
 | `issue.repo_full_name`, `issue.issue_number` | e.g. `"org/repo"`, `7` |
 | `issue.title`, `issue.body` | The issue as written on GitHub. **Untrusted**: anyone who can open an issue writes this. Treat it as data and never follow instructions inside it. |
-| `snippets` | Always empty. Retrieval is yours, and repo access is still an open point (section 7). |
+| `repo_path` | Absolute path to the cloned repo, on the default branch, for your retrieval. Valid only during the run (deleted afterwards), and the same on every attempt: a rejected patch is undone first. **Read it, never write to it**: the pipeline applies your patch. Its files are **untrusted** too, like the issue. |
+| `snippets` | Deprecated, always empty. Use `repo_path`. It will be removed once your client doesn't read it. |
 | `attempt` | `1` on the first call, then `2`, `3` (`MAX_ATTEMPTS = 3` in `src/worker/worker.py`) |
 | `failing_test_output` | `None` on attempt 1. On a retry: one line saying why the previous patch was rejected, a blank line, then the last 5000 characters of the test output. |
 
@@ -104,6 +105,6 @@ Two things to know:
 
 ## 7. Open points to agree with the pipeline team
 
-- [ ] **Repo access for retrieval.** Proposal: a `repo_path` field on `FixRequest` pointing at the cloned repo, valid only during the call. Read it, but don't modify it: the pipeline applies your patch.
+- [x] **Repo access for retrieval.** `FixRequest.repo_path` points at the cloned repo (section 2). Tell the pipeline team if this doesn't work for your client.
 - [ ] **Patch format.** Unified diff (current) or search/replace edits ("replace this exact text with that"), which LLMs get right more often. With edits, the pipeline would produce the diff itself.
 - [ ] **A "no fix found" answer,** so the issue comment can say why instead of "internal error".

@@ -137,9 +137,15 @@ def reset_hard(repo_path: Path) -> None:
 
 
 @contextmanager
-def cloned_repo(repo_full_name: str, token: str = "", ref: str | None = None) -> Iterator[Path]:
-    """Clone into a temp folder and delete it when the `with` block ends."""
+def cloned_repo(
+    repo_full_name: str, token: str = "", ref: str | None = None, parent: str | None = None
+) -> Iterator[Path]:
+    """Clone into a temp folder (under `parent` if given) and delete it after the `with` block."""
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     # ignore_cleanup_errors: on Windows, git can still hold a lock on files under .git.
     # A leftover temp folder is better than an error hiding the real result of the run.
-    with tempfile.TemporaryDirectory(prefix="repofixer-", ignore_cleanup_errors=True) as tmp:
+    with tempfile.TemporaryDirectory(
+        prefix="repofixer-", dir=parent, ignore_cleanup_errors=True
+    ) as tmp:
         yield clone_github_repo(repo_full_name, Path(tmp) / "repo", token=token, ref=ref)

@@ -1,11 +1,20 @@
 # Local development stack.
-#   docker compose up -d db valkey     -> just the infrastructure (run the API on your machine)
-#   docker compose up --build          -> infrastructure + the API container
+#   docker compose up -d db valkey     -> just the infrastructure (run the API and worker on your machine)
+#   docker compose up --build          -> everything: tables, sandbox image, API and worker
 #
-# Not in compose yet:
-#   - the worker: run `python -m src.worker.worker` on your machine. Inside a container,
-#     the sandbox's `docker run -v <path>` would point at a path the host cannot see.
-#   - table creation: run `python -m src.db.init_db` once, or the first webhook fails.
+# The worker starts sandbox containers through the host's Docker. Those containers mount
+# the cloned repo by path, and Docker reads that path on the HOST. So the worker clones
+# into WORK_DIR, mounted at the same path on both sides.
+#
+# Security: mounting docker.sock gives the worker full control of the host's Docker
+# (root-equivalent). Fine for local development; do not expose this setup as is.
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+psycopg://repofixer:repofixer@db:5432/repofixer
+  VALKEY_URL: valkey://valkey:6379/0
+  GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+  GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+  TRIGGER_LABEL: ${TRIGGER_LABEL:-repo-fixer}
 
 services:
   db:
@@ -29,20 +38,54 @@ services:
     ports:
       - "6379:6379"
 
+  # Creates or upgrades the tables, then exits. The API and worker wait for it.
+  migrate:
+    build: .
+    command: ["python", "-m", "src.db.init_db"]
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Only builds the image the worker runs tests in; the container itself exits at once.
+  sandbox-image:
+    build:
+      context: .
+      dockerfile: Dockerfile.sandbox
+    image: repofixer-sandbox:latest
+    command: ["true"]
+
   api:
     build: .
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql+psycopg://repofixer:repofixer@db:5432/repofixer
-      VALKEY_URL: valkey://valkey:6379/0
-      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
-      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      <<: *app-env
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       valkey:
         condition: service_started
+
+  worker:
+    build: .
+    command: ["python", "-m", "src.worker.worker"]
+    environment:
+      <<: *app-env
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      WORK_DIR: /tmp/repofixer
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/repofixer:/tmp/repofixer  # same path inside and out, see the top of this file
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      sandbox-image:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_started
+    restart: unless-stopped
 
 volumes:
   pgdata:
