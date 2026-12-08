@@ -20,7 +20,7 @@ GitHub issue
 Frontend  -> GET /runs, GET /runs/{id}  (reads the same database)
 ```
 
-Not built yet: the real LLM client (`FakeLLMClient` stands in). The LLM team owns both finding the relevant code (RAG) and writing the patch. For now the LLM gets the issue only, because how its client reaches the cloned repo isn't agreed yet (see "Team contracts" below).
+Not built yet: the real LLM client (`FakeLLMClient` stands in). The LLM team owns both finding the relevant code (RAG) and writing the patch. The LLM gets the issue plus `repo_path`, the path of the cloned repo, to search it.
 
 **When is a fix accepted?** Only if, after the patch, no test fails that did not already fail in the baseline. Tests that were already broken before the patch don't count against it. A repo with no tests has nothing to compare, so any patch that applies is accepted. The PR body shows the pytest summary line so reviewers can see this.
 
@@ -85,7 +85,7 @@ Not built yet: the real LLM client (`FakeLLMClient` stands in). The LLM team own
 
 Backend:
 
-- [ ] Worker service and table creation in `docker-compose.yml`
+- [x] Worker service and table creation in `docker-compose.yml` (`migrate` service, sandbox image built by compose, worker clones into `WORK_DIR` mounted at the same host path)
 
 Sandbox:
 
@@ -95,7 +95,8 @@ Sandbox:
 Team contracts:
 
 - [ ] LLM team: real client, which also does retrieval (RAG)
-- [ ] LLM team: how their client gets the cloned repo to search (e.g. a `repo_path` field on `FixRequest`). The pipeline then stops sending `snippets`
+- [x] Pipeline: `repo_path` on `FixRequest` points the LLM's client at the cloned repo. `snippets` is deprecated
+- [ ] LLM team: confirm `repo_path` works for them, then remove `snippets`
 - [ ] LLM team: patch format, unified diff or search/replace edits. Unified diffs are fragile: a hunk with no context after the change only applies at the end of the file, which the real-Docker check ran into
 
 ## 4. Repository layout
@@ -235,6 +236,7 @@ With the fake LLM, the "fix" only adds a line to `README.md`, so the test repo m
    ```powershell
    python -m src.worker.worker
    ```
+   Or run steps 3 and 4 (except smee) in Docker: `docker compose up --build` creates the tables, builds the sandbox image and starts the API and the worker. Stop any API or worker running on your machine first.
 5. Open an issue, then add the label `repo-fixer` to it. That starts the run. The worker logs each step. You should get a comment on the issue, then a draft PR from `fix/issue-<n>-run-<id>`, and the run in `/runs` should end as `pr_opened` with its `pr_url`.
 
 Private repositories on the free GitHub plan can't have draft PRs, so use a public test repo.
@@ -282,7 +284,7 @@ Write the worker (`src/worker/`) **together**, because it is where both parts co
 
 `src/schemas.py` defines the data passed between teams:
 
-- `FixRequest` (pipeline -> LLM team): issue, code snippets (always empty: the LLM team does retrieval), failing test output, attempt number
+- `FixRequest` (pipeline -> LLM team): issue, `repo_path` (the cloned repo, for the LLM team's retrieval), failing test output, attempt number. `snippets` is deprecated and always empty
 - `FixProposal` (LLM team -> pipeline): explanation, unified-diff patch, confidence 0 to 1
 
 What these fields mean in practice, the patch rules and how errors are handled are written up for the LLM team in [`llm-integration.md`](llm-integration.md). Keep it up to date when the worker changes.
@@ -300,7 +302,7 @@ Important design decision for the worker: always run the tests **before** applyi
 - The sandbox runs the repo's whole test suite. Large repos can be slow (the default timeout is 300 seconds).
 - Each run tests the code at least twice (baseline, plus once per attempt), and every test run starts a fresh container and reinstalls dependencies. A run can take several times the suite's own duration.
 - The worker can only open PRs on repos the token can push to. Repos you don't own would need a fork-based flow or a GitHub App.
-- The LLM receives the issue text only. The LLM team's client will find the relevant code itself once it can reach the cloned repo.
+- In Docker Compose the worker mounts the host's Docker socket, which gives it root-equivalent control of the host. Fine for local development only.
 - If the worker crashes or is stopped in the middle of a run, the next start marks that run `failed` (it is not resumed). This recovery assumes a single worker.
 - Changing a table: edit `src/db/models.py`, run `alembic revision --autogenerate -m "describe the change"`, check the new file in `src/db/migrations/versions/`, then run `python -m src.db.init_db`. Run `pytest` too: `test_migrations.py` fails if the models and the migrations disagree.
 

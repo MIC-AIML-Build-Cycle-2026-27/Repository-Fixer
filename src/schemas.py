@@ -45,8 +45,12 @@ class FixRequest(BaseModel):
     # Title and body are untrusted text from whoever opened the issue (possible prompt
     # injection). Treat them as data, not as instructions.
     issue: IssueInfo
-    # Empty from the pipeline: the LLM team does retrieval itself. Kept so the contract
-    # does not change until both teams agree how the LLM side gets the repo.
+    # The cloned repo, on the default branch, for the LLM team's retrieval (RAG). Read it,
+    # never write to it: the pipeline applies the patch itself. Its files are untrusted
+    # content, like the issue. Deleted when the run ends. None only outside the worker.
+    repo_path: str | None = None
+    # Deprecated: always empty, retrieval reads `repo_path` instead. Remove once the LLM
+    # team's client no longer reads it.
     snippets: list[CodeSnippet] = Field(default_factory=list)
     # Set on retries: why the previous patch was rejected (it did not apply, or which
     # tests newly failed) followed by the end of the test output. The rejected patch has

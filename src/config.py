@@ -26,6 +26,10 @@ class Settings(BaseSettings):
 
     llm_api_key: str = ""
 
+    # Where the worker clones repos. Empty = the system temp folder. In Docker Compose this
+    # must be a folder mounted at the same path on the host, so the sandbox can mount it.
+    work_dir: str = ""
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

@@ -1,8 +1,10 @@
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
+from src.config import get_settings
 from src.db.models import Run
 from src.github import publish
 from src.github import repo as repo_module
@@ -101,9 +103,11 @@ class RecordingLLM(FakeLLMClient):
         self.db = db
         self.run_id = run_id
         self.status_seen = None
+        self.repo_seen = False
 
     def propose_fix(self, request):
         self.status_seen = self.db.get(Run, self.run_id).status
+        self.repo_seen = (Path(request.repo_path) / "README.md").is_file()
         return super().propose_fix(request)
 
 
@@ -152,6 +156,32 @@ def test_status_is_fixing_while_the_llm_runs(db_session):
     assert llm.status_seen == "fixing"
     assert llm.requests[0].issue.title == "Real title from GitHub"
     assert llm.requests[0].issue.body == "Real body"
+    assert llm.repo_seen  # the clone is there while the LLM runs
+
+
+def test_retries_keep_the_repo_path(db_session, sandbox):
+    sandbox.results = [PASS, NEW_FAILURE, PASS]
+    run = _add_run(db_session)
+    llm = FakeLLMClient()
+
+    worker.process_run(run.id, db_session, llm, github=FakeGitHub())
+
+    assert llm.requests[0].repo_path is not None
+    assert llm.requests[1].repo_path == llm.requests[0].repo_path
+
+
+def test_clones_under_work_dir(db_session, tmp_path, monkeypatch):
+    monkeypatch.setenv("WORK_DIR", str(tmp_path / "work"))
+    get_settings.cache_clear()
+    run = _add_run(db_session)
+    llm = FakeLLMClient()
+
+    try:
+        worker.process_run(run.id, db_session, llm, github=FakeGitHub())
+    finally:
+        get_settings.cache_clear()
+
+    assert Path(llm.requests[0].repo_path).is_relative_to(tmp_path / "work")
 
 
 def test_new_failure_is_retried_with_feedback(db_session, sandbox):

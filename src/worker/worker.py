@@ -23,6 +23,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
+from src.config import get_settings
 from src.db.models import Run
 from src.db.session import get_session
 from src.github.client import GitHubClient, get_github_client
@@ -72,11 +73,8 @@ def build_fix_request(run: Run, github: GitHubClient | None = None) -> FixReques
             title=f"Issue #{run.issue_number}",
             body="",
         )
-    # The LLM team does retrieval (RAG) as well, so the pipeline does not fill `snippets`.
-    # TODO: their client will need the cloned repo to search it. Agree with them how to pass
-    #       it (e.g. a `repo_path` field on FixRequest, set after cloning in process_run).
-    #       Until then the LLM gets the issue only.
-    return FixRequest(issue=issue, snippets=[])
+    # `repo_path` is set in process_run once the repo is cloned.
+    return FixRequest(issue=issue)
 
 
 MAX_ERROR_CHARS = 500  # the size of the `error` column
@@ -203,7 +201,10 @@ def process_run(
         request = build_fix_request(run, github)
 
         token = github.token if github is not None else ""
-        with cloned_repo(run.repo_full_name, token=token) as repo:
+        work_dir = get_settings().work_dir or None
+        with cloned_repo(run.repo_full_name, token=token, parent=work_dir) as repo:
+            # The LLM team's client searches this clone itself (RAG).
+            request = request.model_copy(update={"repo_path": str(repo)})
             base = current_branch(repo)  # a fresh clone is on the default branch
             # The run id keeps branch names unique when the same issue is tried again.
             branch = f"fix/issue-{run.issue_number}-run-{run.id}"
