@@ -1,56 +1,67 @@
 import Link from "next/link";
 import { getIssues } from "../lib/api";
-import { TestStatus } from "../lib/types";
+import IssueRow from "../components/IssueRow";
 
-const badge: Record<TestStatus, string> = {
-  passed:
-    "bg-[#dcd0ff] text-[#0a1a2f] shadow-[0_0_14px_rgba(220,208,255,0.3)]",
-  failed: "border border-[#f0b8c8] text-[#f0b8c8]",
-  pending: "border border-[#b0b7c0] text-[#b0b7c0]",
-};
-
-const label: Record<TestStatus, string> = {
-  passed: "Passed",
-  failed: "Failed",
-  pending: "Pending",
-};
-
-export default async function Home() {
+export default async function Dashboard() {
   const issues = await getIssues();
+  const count = (s: string) =>
+    issues.filter((i) => i.test_result.status === s).length;
+  const attention = issues.filter(
+    (i) => i.test_result.status === "failed" || i.severity === "high",
+  );
+
+  const stats = [
+    { label: "Issues analysed", value: issues.length },
+    { label: "Fixes passed", value: count("passed") },
+    { label: "Fixes failed", value: count("failed") },
+    { label: "Awaiting tests", value: count("pending") },
+  ];
 
   return (
-    <div className="min-h-screen bg-[#0a1a2f] font-light text-[#e8ecf2]">
-      <main className="mx-auto max-w-3xl px-5 pb-16 pt-10">
-        <h1 className="mb-1 text-4xl font-light tracking-tight">
-          Repository Fixer
-        </h1>
-        <p className="mb-8 text-sm text-[#b0b7c0]">
-          {issues.length} issues analysed by the agent
-        </p>
+    <main className="mx-auto max-w-4xl px-6 pb-16 pt-10">
+      <h1 className="text-4xl">Dashboard</h1>
+      <p className="mb-8 text-muted">
+        What the agent has found and fixed in your repository.
+      </p>
 
+      <section className="mb-10 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {stats.map((s) => (
+          <div
+            key={s.label}
+            className="rounded-2xl border border-line bg-surface p-5"
+          >
+            <p className="text-4xl text-accent">{s.value}</p>
+            <p className="text-sm text-muted">{s.label}</p>
+          </div>
+        ))}
+      </section>
+
+      <section className="mb-10">
+        <h2 className="mb-3 text-2xl">Needs attention</h2>
+        {attention.length === 0 ? (
+          <p className="text-muted">Nothing needs attention right now.</p>
+        ) : (
+          <ul className="space-y-3">
+            {attention.map((issue) => (
+              <IssueRow key={issue.id} issue={issue} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 className="text-2xl">Latest issues</h2>
+          <Link href="/issues" className="text-sm text-accent hover:underline">
+            View all
+          </Link>
+        </div>
         <ul className="space-y-3">
-          {issues.map((issue) => (
-            <li key={issue.id}>
-              <Link
-                href={`/issues/${issue.id}`}
-                className="flex items-center justify-between gap-4 rounded-[20px] border border-[#243a55] bg-[#0f2238] p-5 transition hover:border-[#dcd0ff]"
-              >
-                <div>
-                  <p className="text-lg">{issue.title}</p>
-                  <p className="text-sm text-[#b0b7c0]">
-                    Issue #{issue.id}, severity: {issue.severity}
-                  </p>
-                </div>
-                <span
-                  className={`shrink-0 rounded-full px-4 py-1 text-sm font-normal ${badge[issue.test_result.status]}`}
-                >
-                  {label[issue.test_result.status]}
-                </span>
-              </Link>
-            </li>
+          {issues.slice(0, 3).map((issue) => (
+            <IssueRow key={issue.id} issue={issue} />
           ))}
         </ul>
-      </main>
-    </div>
+      </section>
+    </main>
   );
 }

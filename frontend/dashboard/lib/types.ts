@@ -1,4 +1,4 @@
-// The shape of one issue's data. If the pipeline team's JSON differs, change it here.
+// The shape of one issue's data. If the real API's JSON differs, change it here.
 export type Severity = "low" | "medium" | "high";
 export type TestStatus = "passed" | "failed" | "pending";
 
@@ -7,19 +7,7 @@ export interface Issue {
   title: string;
   severity: Severity;
   repo: string;
-  triage: {
-    model: string;
-    escalated: boolean;
-    summary: string;
-  };
-  proposed_fix: {
-    file: string;
-    original: string;
-    patched: string;
-  };
-  test_result: {
-    status: TestStatus;
-    tests_run: number;
-    tests_failed: number;
-  };
+  triage: { model: string; escalated: boolean; summary: string };
+  proposed_fix: { file: string; original: string; patched: string };
+  test_result: { status: TestStatus; tests_run: number; tests_failed: number };
 }

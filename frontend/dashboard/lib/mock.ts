@@ -2,18 +2,14 @@ import { Issue } from "./types";
 
 const repo = "MIC-AIML-Build-Cycle-2026-27/Repository-Fixer";
 
-// Fake data until the pipeline API is ready.
+// Fake data until the real API is connected.
 export const mockIssues: Issue[] = [
   {
     id: 12,
     title: "Login fails when email has uppercase letters",
     severity: "medium",
     repo,
-    triage: {
-      model: "groq-first-pass",
-      escalated: false,
-      summary: "Email comparison is case-sensitive in auth.py",
-    },
+    triage: { model: "groq-first-pass", escalated: false, summary: "Email comparison is case-sensitive in auth.py" },
     proposed_fix: {
       file: "auth.py",
       original: "if user.email == email:",
@@ -26,11 +22,7 @@ export const mockIssues: Issue[] = [
     title: "Crash when uploading an empty file",
     severity: "high",
     repo,
-    triage: {
-      model: "gpt-5.6-sol",
-      escalated: true,
-      summary: "Upload handler reads the first byte without checking size",
-    },
+    triage: { model: "gpt-5.6-sol", escalated: true, summary: "Upload handler reads the first byte without checking size" },
     proposed_fix: {
       file: "upload.py",
       original: "first = data[0]",
@@ -43,11 +35,7 @@ export const mockIssues: Issue[] = [
     title: "Typo in the password reset email subject",
     severity: "low",
     repo,
-    triage: {
-      model: "groq-first-pass",
-      escalated: false,
-      summary: "Subject line says 'Pasword' instead of 'Password'",
-    },
+    triage: { model: "groq-first-pass", escalated: false, summary: "Subject line says 'Pasword' instead of 'Password'" },
     proposed_fix: {
       file: "emails.py",
       original: 'subject = "Pasword reset"',
@@ -60,11 +48,7 @@ export const mockIssues: Issue[] = [
     title: "Pagination returns duplicate items on page 2",
     severity: "medium",
     repo,
-    triage: {
-      model: "groq-first-pass",
-      escalated: false,
-      summary: "Offset is calculated from page number without subtracting 1",
-    },
+    triage: { model: "groq-first-pass", escalated: false, summary: "Offset is calculated from page number without subtracting 1" },
     proposed_fix: {
       file: "pagination.py",
       original: "offset = page * size",
