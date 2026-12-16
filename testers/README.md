@@ -1,4 +1,4 @@
-# Testers
+# Testers (FINAL)
 
 Three small apps with bugs planted on purpose. We use them to check how well our AI code reviewer **finds** problems and, once the fixing stage is built, how well it **fixes** them.
 
