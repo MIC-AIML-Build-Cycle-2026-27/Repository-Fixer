@@ -169,7 +169,7 @@ def test_ai_file_cap_prioritises_risky_files(monkeypatch, offline):
 
 def test_false_positive_verdict_drops_static_finding():
     cfg = cr.Config()
-    f = cr._make_finding(file_path="a.py", start_line=1, end_line=1, severity=cr.Severity.HIGH,
+    f = cr._make_finding(file_path="a.py", start_line=1, end_line=1, severity=cr.Severity.MEDIUM,
                          category=cr.Category.SQL_INJECTION, title="t", message="m", confidence=0.8,
                          source=cr.FindingSource.SEMGREP, rule_id="r")
     v = cr.CandidateVerdict(candidate_id="S1", verdict="false_positive", reason="constant string")
@@ -177,6 +177,16 @@ def test_false_positive_verdict_drops_static_finding():
     assert out.confidence < cfg.min_confidence and "false positive" in out.message
     (out,) = cr.apply_verdicts([f], {f.id: v.model_copy(update={"verdict": "confirmed"})}, cfg)
     assert out.confidence == pytest.approx(0.95)
+
+
+def test_false_positive_verdict_cannot_hide_high_severity_rule_hit():
+    cfg = cr.Config()
+    f = cr._make_finding(file_path="a.py", start_line=1, end_line=1, severity=cr.Severity.HIGH,
+                         category=cr.Category.SQL_INJECTION, title="t", message="m", confidence=0.8,
+                         source=cr.FindingSource.SEMGREP, rule_id="r")
+    v = cr.CandidateVerdict(candidate_id="S1", verdict="false_positive", reason="looks safe")
+    (out,) = cr.apply_verdicts([f], {f.id: v}, cfg)
+    assert out.confidence >= cfg.min_confidence and "false positive" in out.message
 
 
 @pytest.mark.skipif(not HAS_SEMGREP, reason="semgrep not installed")

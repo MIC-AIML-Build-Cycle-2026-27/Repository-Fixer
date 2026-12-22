@@ -406,7 +406,7 @@ def _secret_matches(text: str) -> list[SecretMatch]:
             continue
         if any(s.start <= m.start(3) < s.end for s in found):
             continue
-        found.append(SecretMatch(f"hardcoded credential ({m.group(1)})", m.start(3), m.end(3), True))
+        found.append(SecretMatch(f"credential ({m.group(1)})", m.start(3), m.end(3), True))
     return found
 
 
@@ -1569,8 +1569,11 @@ def apply_verdicts(findings: list[Finding], verdicts: dict[str, CandidateVerdict
             out.append(f)
         elif v.verdict == "false_positive":
             note = f"\n\n_AI review considers this a likely false positive: {mask(v.reason)}_" if v.reason else ""
-            out.append(f.model_copy(update={"confidence": round(f.confidence * cfg.false_positive_penalty, 3),
-                                            "message": f.message + note}))
+            conf = round(f.confidence * cfg.false_positive_penalty, 3)
+            if f.severity in (Severity.HIGH, Severity.CRITICAL):
+                # A model verdict alone never hides a high-severity rule hit: keep it, flagged as disputed.
+                conf = max(conf, cfg.min_confidence)
+            out.append(f.model_copy(update={"confidence": conf, "message": f.message + note}))
         else:
             out.append(f.model_copy(update={"confidence": round(min(1.0, f.confidence + 0.15), 3)}))
     return out

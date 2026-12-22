@@ -36,9 +36,9 @@ def test_no_newline_marker_is_ignored():
     [
         ('KEY = "AKIAIOSFODNN7EXAMPLE"', "AWS access key ID"),
         ('t = "ghp_aB3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6"', "GitHub token"),
-        ('password = "Sup3rS3cr3tPassw0rd!"', "hardcoded credential"),
-        ('app.config["SECRET_KEY"] = "hard-coded-flask-secret-9f8e7d"', "hardcoded credential"),
-        ('{"api_key": "abcd1234efgh5678"}', "hardcoded credential"),
+        ('password = "Sup3rS3cr3tPassw0rd!"', "credential"),
+        ('app.config["SECRET_KEY"] = "hard-coded-flask-secret-9f8e7d"', "credential"),
+        ('{"api_key": "abcd1234efgh5678"}', "credential"),
     ],
 )
 def test_find_secrets_detects(line, kind):
