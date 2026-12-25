@@ -39,7 +39,7 @@ The rejection line on a retry is one of:
 
 - `The patch did not apply: git apply failed: ...` (git's own error follows)
 - `These tests fail after the patch but not before it: tests/test_x.py::test_y, ...`
-- `The tests did not finish after the patch.` (timeout or crash)
+- `The tests did not finish after the patch.` (timeout, crash, or pytest printed no results line)
 
 **On a retry, the rejected patch has already been undone.** Send a complete patch against the original code, not a change on top of your previous one.
 
@@ -83,10 +83,13 @@ The last line of that hunk is a single space: an unchanged empty line used as tr
 1. Before calling you, the pipeline runs the repo's tests once to get a **baseline**, which records the tests that already fail.
 2. Your patch is applied. If it doesn't apply, you get a retry with git's error.
 3. The tests run again in a Docker sandbox. The fix is **accepted if no test fails that did not already fail in the baseline**. Tests that were already broken don't count against you.
+   - pytest must print its results line (for example `2 passed in 0.10s`). Without one the patch is rejected, even if the exit code is 0.
+   - If a test file could not be imported in the baseline, failures in that file after your patch don't count as new, because we can't tell whether they are old.
 4. Otherwise you get a retry with the newly failing tests and the output, up to 3 attempts in total.
 5. An accepted fix is committed and opened as a **draft** pull request for a person to review.
 
-Two things to know:
+Three things to know:
+- Accepted doesn't mean fixed. The PR body lists the tests that no longer fail, or warns the reviewer that no failing test was fixed. If no existing test covers the issue, add one (section 3, rule 8) and say so in `explanation`: a new test was not in the baseline, so the warning still appears.
 - A repo with no tests can't be checked, so any patch that applies is accepted. The PR body shows the test summary line.
 - If the baseline itself can't run (timeout or crash), the run fails before you're called.
 

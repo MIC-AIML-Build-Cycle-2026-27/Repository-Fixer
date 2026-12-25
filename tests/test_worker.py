@@ -364,3 +364,28 @@ def test_long_explanation_is_cut(db_session):
     body = github.prs[0]["body"]
     assert "x" * worker.MAX_EXPLANATION_CHARS in body
     assert "x" * (worker.MAX_EXPLANATION_CHARS + 1) not in body
+
+def test_pr_warns_when_no_failing_test_was_fixed(db_session):
+    run = _add_run(db_session)
+    github = FakeGitHub()
+
+    worker.process_run(run.id, db_session, FakeLLMClient(), github=github)
+
+    assert "no failing test was fixed" in github.prs[0]["body"]
+
+def test_startup_recovery_retries_until_it_works(monkeypatch, db_session):
+    results = [RuntimeError("db down"), (0, 0)]
+
+    def recover(db):
+        result = results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(worker, "get_session", lambda: db_session)
+    monkeypatch.setattr(worker, "recover_runs", recover)
+    monkeypatch.setattr(worker.time, "sleep", lambda seconds: None)
+
+    worker._recover_after_restart()
+
+    assert results == []

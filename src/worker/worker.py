@@ -37,7 +37,13 @@ from src.github.repo import (
     reset_hard,
 )
 from src.jobs import dequeue_run
-from src.sandbox.runner import new_failures, pytest_ran, run_tests_in_docker, summary_line
+from src.sandbox.runner import (
+    failed_tests,
+    new_failures,
+    pytest_ran,
+    run_tests_in_docker,
+    summary_line,
+)
 from src.schemas import FixProposal, FixRequest, IssueInfo, RunStatus, TestResult
 from src.worker.llm import LLMClient, get_llm_client
 from src.worker.recovery import recover_runs
@@ -159,6 +165,7 @@ def publish_fix(
     request: FixRequest,
     proposal: FixProposal,
     result: TestResult,
+    baseline: TestResult
 ) -> str:
     """Commit, push and open a draft PR. Returns the PR's URL."""
     title = f"Fix #{run.issue_number}: {request.issue.title}"
@@ -168,13 +175,20 @@ def publish_fix(
     if github is None:
         raise FixFailed("A fix passed the tests, but GITHUB_TOKEN is not set, so no PR was opened.")
 
+    fixed=sorted(failed_tests(baseline.output)-failed_tests(result.output))
+    evidence = (
+        "No longer failing: " + ", ".join(f"`{test}`" for test in fixed[:20])
+        if fixed
+        else "**Warning: no failing test was fixed, so the tests do not show that this works.**"
+    )
     push_branch(repo, run.repo_full_name, branch, github.token)
     body = (
         f"Proposed fix for #{run.issue_number}, made by Repository Fixer (run #{run.id}).\n\n"
         f"{explanation}\n\n"
         f"- Attempts: {run.attempts}\n"
         f"- LLM confidence: {proposal.confidence:.2f}\n"
-        f"- Tests after the fix: `{summary_line(result.output)}`\n\n"
+        f"- Tests after the fix: `{summary_line(result.output)}`\n"
+        f"- {evidence}\n\n"
         f"Closes #{run.issue_number}"
     )
     # Draft, because the patch comes from an LLM and a person must review it.
@@ -222,8 +236,9 @@ def process_run(
                 )
 
             proposal, result = find_fix(db, run, repo, llm, request, baseline)
-            run.pr_url = publish_fix(run, repo, github, base, branch, request, proposal, result)
-
+            run.pr_url = publish_fix(
+                run, repo, github, base, branch, request, proposal, result, baseline
+            )
         set_status(db, run, RunStatus.PR_OPENED)
         _comment(github, run, f"Opened a draft pull request with a proposed fix: {run.pr_url}")
     except FixFailed as exc:
@@ -258,16 +273,21 @@ def run_once(
 
 def _recover_after_restart() -> None:
     """Fail runs a crash left half-done and re-queue runs that lost their queue entry."""
-    db = get_session()
-    try:
-        failed, requeued = recover_runs(db)
-        if failed or requeued:
-            log.warning("Startup recovery: %s run(s) marked failed, %s re-queued", failed, requeued)
-    except Exception:
-        log.exception("Startup recovery failed, continuing anyway")
-        db.rollback()
-    finally:
-        db.close()
+    while True:
+        db = get_session()
+        try:
+            failed, requeued = recover_runs(db)
+            if failed or requeued:
+                log.warning(
+                    "Startup recovery: %s run(s) marked failed, %s re-queued", failed, requeued
+                )
+            return
+        except Exception:
+            log.exception("Startup recovery failed, retrying in 2 seconds")
+            db.rollback()
+        finally:
+            db.close()
+        time.sleep(2)
 
 
 def run_forever(llm: LLMClient | None = None, github: GitHubClient | None = None) -> None:

@@ -22,7 +22,14 @@ Frontend  -> GET /runs, GET /runs/{id}  (reads the same database)
 
 Not built yet: the real LLM client (`FakeLLMClient` stands in). The LLM team owns both finding the relevant code (RAG) and writing the patch. The LLM gets the issue plus `repo_path`, the path of the cloned repo, to search it.
 
-**When is a fix accepted?** Only if, after the patch, no test fails that did not already fail in the baseline. Tests that were already broken before the patch don't count against it. A repo with no tests has nothing to compare, so any patch that applies is accepted. The PR body shows the pytest summary line so reviewers can see this.
+**When is a fix accepted?** Only if, after the patch, no test fails that did not already fail in the baseline. In detail:
+
+- Tests that were already broken before the patch don't count against it.
+- pytest must print its results line (for example `2 passed in 0.10s`). Without one the patch is rejected, even if the exit code is 0, so a patch can't pass by making pytest quit early.
+- If a test file could not be imported in the baseline, we don't know which of its tests already failed. Failures in that file after the patch are not counted as new.
+- A repo with no tests has nothing to compare, so any patch that applies is accepted.
+
+Accepted does not mean the issue is fixed. The PR body shows the pytest results line and the tests that no longer fail, or a warning if no failing test was fixed. Reviewers should also check changes to test files: a deleted or skipped test shows up as "No longer failing".
 
 **Why a queue?** GitHub expects a webhook reply within seconds, but fixing an issue takes minutes. The web server only records the job and replies at once. A separate worker does the slow work.
 
@@ -75,7 +82,7 @@ Not built yet: the real LLM client (`FakeLLMClient` stands in). The LLM team own
 **Done (Phase B: hardening)**
 
 - [x] A run starts only when the label `repo-fixer` is added to an issue (`TRIGGER_LABEL`; empty = start on `opened` instead). An issue that already has an active run never starts a second one
-- [x] Worker start-up recovery (`src/worker/recovery.py`): runs left in `analyzing`/`fixing`/`testing` by a crash are marked `failed`, and runs still `queued` are re-queued. Assumes one worker
+- [x] Worker start-up recovery (`src/worker/recovery.py`): runs left in `analyzing`/`fixing`/`testing` by a crash are marked `failed`, and runs still `queued` are re-queued. Retries every 2 seconds until the database and queue are reachable. Assumes one worker
 - [x] CORS for the frontend (`CORS_ORIGINS`, GET only), `limit` on `GET /runs` must be 1 to 200, `/health/deps` returns 503 when a dependency is down and no longer shows error details
 - [x] Tests for the webhook's bad-input paths (invalid JSON, missing repository)
 - [x] `Run` now stores `error` (a short, safe reason for a failure), `branch` and `updated_at`, and they appear in `GET /runs` and `GET /runs/{id}`. The frontend team must be told: three new fields on `RunSummary`
@@ -293,7 +300,7 @@ What these fields mean in practice, the patch rules and how errors are handled a
 
 **Do not change these without telling the LLM and frontend teams.**
 
-Important design decision for the worker: always run the tests **before** applying a patch to record a **baseline** of already-failing tests. After the patch, count a fix as successful only if there are no new failures compared with the baseline.
+Important design decision for the worker: always run the tests **before** applying a patch to record a **baseline** of already-failing tests. After the patch, count a fix as successful only if there are no new failures compared with the baseline (full rules in section 1).
 
 ## 11. Known limitations
 
@@ -301,6 +308,8 @@ Important design decision for the worker: always run the tests **before** applyi
 - The sandbox keeps the network on so `pip install` works. Later, build images with dependencies installed and run with `network="none"`.
 - The sandbox runs the repo's whole test suite. Large repos can be slow (the default timeout is 300 seconds).
 - Each run tests the code at least twice (baseline, plus once per attempt), and every test run starts a fresh container and reinstalls dependencies. A run can take several times the suite's own duration.
+- The acceptance check can be fooled. A patch can print a fake results line, or delete or skip the failing test. If it repairs a test file that could not be imported, other failures in that file are accepted too. This is why PRs are drafts that a person must review.
+- Only the last 20,000 characters of test output are kept, so a repo with hundreds of failing tests can be compared wrongly.
 - The worker can only open PRs on repos the token can push to. Repos you don't own would need a fork-based flow or a GitHub App.
 - In Docker Compose the worker mounts the host's Docker socket, which gives it root-equivalent control of the host. Fine for local development only.
 - If the worker crashes or is stopped in the middle of a run, the next start marks that run `failed` (it is not resumed). This recovery assumes a single worker.
