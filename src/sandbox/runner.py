@@ -49,7 +49,9 @@ PYTEST_SUMMARY_RE = re.compile(
 # pytest's short summary lines (printed because of -rfE), e.g.
 #   FAILED tests/test_x.py::test_y - AssertionError: ...
 #   ERROR tests/test_z.py - ImportError: ...
-FAILED_LINE_RE = re.compile(r"^(?:FAILED|ERROR) (\S+)", re.MULTILINE)
+FAILED_LINE_RE = re.compile(
+    r"^(?:FAILED|ERROR) (\S+?\[.*?\](?= - |$)|\S.*?(?= - |$))", re.MULTILINE
+)
 
 # If the copy fails, stop with 125 (reported as SandboxError). Carrying on would run
 # pytest on an empty folder: "no tests ran" means no new failures, so any patch would pass.
@@ -59,7 +61,8 @@ TEST_SCRIPT = (
     "if [ -f pyproject.toml ] || [ -f setup.py ]; then "
     "pip install -q -e '.[test]' || pip install -q -e '.[dev]' || pip install -q -e .; fi; "
     "pip install -q pytest; "
-    "python -m pytest -q -rfE --tb=short -p no:cacheprovider"
+    "python -m pytest --verbosity=0 -rfE --tb=short "
+    "--continue-on-collection-errors -p no:cacheprovider"
 )
 
 
@@ -183,7 +186,7 @@ def failed_tests(output: str) -> set[str]:
 
 def pytest_ran(result: TestResult) -> bool:
     """False when pytest never reported a result (timeout, crash), so nothing can be compared."""
-    return result.passed or bool(PYTEST_SUMMARY_RE.search(result.output))
+    return bool(PYTEST_SUMMARY_RE.search(result.output))
 
 
 def new_failures(baseline: TestResult, after: TestResult) -> list[str] | None:
@@ -192,11 +195,14 @@ def new_failures(baseline: TestResult, after: TestResult) -> list[str] | None:
     Returns [] when the patch broke nothing. Returns None when pytest did not run to the
     end after the patch (see pytest_ran): treat that as a failure.
     """
-    if after.passed:
-        return []
     if not pytest_ran(after):
         return None
-    return sorted(failed_tests(after.output) - failed_tests(baseline.output))
+    if after.passed:
+        return []
+    before=failed_tests(baseline.output)
+    unloadable={test for test in before if "::" not in test}
+    new=failed_tests(after.output) - before
+    return sorted(test for test in new if test.split("::")[0] not in unloadable)
 
 
 def summary_line(output: str) -> str:

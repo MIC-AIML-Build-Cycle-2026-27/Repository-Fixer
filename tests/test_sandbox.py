@@ -127,8 +127,24 @@ def test_script_stops_if_copying_the_repo_fails():
     assert copy_step.startswith("cp -a /src/. /workspace ||")
     assert "exit 125" in runner.TEST_SCRIPT.split("pip install")[0]
 
-
 def test_pytest_ran():
-    assert runner.pytest_ran(_result(True, ""))
+    assert not runner.pytest_ran(_result(True, ""))
     assert runner.pytest_ran(_result(False, SUMMARY_FAIL))
     assert not runner.pytest_ran(_result(False, "Tests timed out after 300s"))
+
+def test_exit_code_zero_without_a_summary_is_not_a_pass():
+    baseline = _result(False, SUMMARY_FAIL)
+    assert runner.new_failures(baseline, _result(True, "")) is None
+
+
+def test_failed_tests_keeps_spaces_and_hyphens_in_names():
+    output = "FAILED t.py::a[a b] - E\nFAILED t.py::a[utf-8] - E\nFAILED my-app/t.py::b - E"
+    assert runner.failed_tests(output) == {"t.py::a[a b]", "t.py::a[utf-8]", "my-app/t.py::b"}
+
+
+def test_failures_in_a_file_that_could_not_be_imported_are_not_new():
+    baseline = _result(False, "ERROR t/test_a.py - ImportError\n1 error in 0.1s")
+    after = _result(
+        False, "FAILED t/test_a.py::x - E\nFAILED t/test_b.py::y - E\n2 failed in 0.1s"
+    )
+    assert runner.new_failures(baseline, after) == ["t/test_b.py::y"]
